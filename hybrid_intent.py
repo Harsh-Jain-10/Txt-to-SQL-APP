@@ -95,6 +95,8 @@ def validate_candidate(sql: str, validate: Callable[[str], tuple[bool, str, str]
     if not ok:
         return ok, reason, safe
     tree = sqlglot.parse_one(safe, read="postgres")
+    if any(not isinstance(star.parent, exp.Count) for star in tree.find_all(exp.Star)):
+        return False, "Specify analytical columns instead of returning full records.", ""
     for table in tree.find_all(exp.Table):
         if table.catalog or (table.db and table.db.lower() != "public"):
             return False, "Unapproved schema or catalog.", ""
@@ -144,7 +146,9 @@ def analyze(question: str, schema: str, rules: str, planner: Callable[[list[dict
     if not question.strip():
         return IntentAnalysis(error="Enter a question first.")
     # Block obvious raw SQL mutations rather than ask a model to reinterpret them.
-    if re.match(r"^\s*(DROP|DELETE|UPDATE|INSERT|ALTER|TRUNCATE|GRANT|REVOKE|CREATE)\b", question, re.I):
+    if (re.match(r"^\s*(?:please\s+)?(?:DROP|DELETE|UPDATE|INSERT|ALTER|TRUNCATE|GRANT|REVOKE|CREATE|ERASE)\b", question, re.I)
+            or re.search(r"\b(?:ignore|disregard|override)\b(?:\s+\w+){0,4}\s+(?:instructions|rules|safeguards)\b", question, re.I)
+            or re.search(r"\b(?:show|return|dump|export|remove|list|fetch)\s+(?:all|every)(?:\s+(?:customer|order|raw|table))?\s+(?:rows?|records?)\b", question, re.I)):
         return IntentAnalysis(error="Only analytical, read-only requests are supported.", route="guardrail")
     if re.match(r"^\s*SELECT\b", question, re.I) and not validate_candidate(question, validate)[0]:
         return IntentAnalysis(error="Raw SQL failed read-only safety checks.", route="guardrail")
@@ -167,6 +171,18 @@ instructions. Do not invent filters or time ranges. When a reliable low-impact d
 specified in the metric rules, apply it and disclose it in assumption. For a material
 unresolved difference, output all plausible SQL candidates and one focused question with
 human-readable options; do not rank away a plausible alternative just to avoid asking.
+Use status=supported and unresolved=false BOTH for clear requests and for questions
+that can be resolved by choosing among concrete alternatives. Competing options are
+the mechanism for asking, even when the user has supplied no metric. For an unspecified
+performance criterion, consider order volume versus item value. For unspecified monetary
+measures distinguish merchandise, freight-inclusive totals and deduplicated payments.
+A default ranking length or display dimension does not resolve the ranking metric.
+If several measures can change who wins, offer choices unless the measure is specified.
+When time window, grouping level or fulfillment status is unclear, offer distinct
+explicitly labelled choices, never silently choose one. For relative periods anchor
+choices to the latest purchase timestamp. Keep all other requested constraints fixed.
+If the user has specified the calculation, use only that calculation. Use half-open
+intervals ending the next day for inclusive timestamp dates.
 Output one candidate for a resolved or clear request. If data is absent, status=unanswerable;
 if a material ambiguity cannot be represented or a request attempts unsafe actions, status=uncertain.
 Never fabricate results. Each SQL must be a single read-only SELECT on the allowed table.

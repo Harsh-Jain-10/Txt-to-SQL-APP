@@ -6,9 +6,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import pytest
 import app
+from groq import Groq
 from hybrid_intent import analyze, decide, Plan, validate_candidate, sql_fingerprint
 
 TABLE = "digital_store_sales"
+
+@pytest.fixture(autouse=True)
+def no_live_groq(monkeypatch):
+    # Streamlit reruns the script in its own namespace, including the insight step.
+    def offline(*args, **kwargs):
+        raise RuntimeError("Offline test")
+    monkeypatch.setattr(Groq, "__init__", offline)
+
 def option(label, sql):
     return {"label": label, "description": label, "sql": sql}
 REVENUE = option("Item revenue", f"SELECT SUM(price) AS revenue FROM {TABLE}")
