@@ -1,8 +1,8 @@
 """Run offline regression benchmark, or genuine live planner A/B with authorized credentials.
 
 Offline uses deliberately supplied planner outputs; it does NOT estimate model quality.
-Live evaluates labeled unseen/held-out questions and reports the original detector versus
-the new policy. The separate run_eval.py evaluates actual PostgreSQL answer accuracy.
+Live combines existing regression questions and separately authored cases.
+run_eval.py replays only explicitly reviewed final queries against PostgreSQL.
 """
 import argparse
 import json
@@ -33,26 +33,17 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument("--live",action="store_true")
     p.add_argument("--json",type=Path)
+    p.add_argument("--hybrid-only",action="store_true")
+    p.add_argument("--three-way",action="store_true")
+    p.add_argument("--local-only",action="store_true")
+    p.add_argument("--model",default="openai/gpt-oss-120b")
     args=p.parse_args()
     rows=[]
     if args.live:
         if not os.getenv("LLM_API_KEY"):
             p.error("Live benchmark requires a configured LLM_API_KEY in the environment or .env. No live data was collected.")
-        from legacy_baseline import analyze_intent as legacy
-        # Exclude fabricated provider failures and invalid model candidates from live comparisons.
-        live_cases=[c for c in CASES if c[2] in {"direct","ask","unanswerable"}]
-        old_rows=[]
-        for kind,q,expected,_,ctx,prefs in live_cases:
-            t=perf_counter(); a=analyze_intent(q, context=ctx, preferences=prefs); elapsed=(perf_counter()-t)*1000
-            rows.append(dict(category=kind,question=q,expected=expected,actual=action(a),ms=round(elapsed,2),route=a.route))
-            # Legacy has no remembered-preference mechanism. Give it the same information as context.
-            extra = json.dumps(prefs) if prefs else ""
-            legacy_ctx=" ".join(x for x in [ctx,extra] if x) or None
-            t=perf_counter(); b=legacy(q,context=legacy_ctx); elapsed=(perf_counter()-t)*1000
-            actual="unanswerable" if b.is_unanswerable else "ask" if b.is_ambiguous and len(b.options)>=2 else "direct"
-            old_rows.append(dict(category=kind,question=q,expected=expected,actual=actual,ms=round(elapsed,2)))
-        report={"mode":"live_groq_intent_only","hybrid":summarize(rows),"original":summarize(old_rows),"hybrid_cases":rows,"original_cases":old_rows,
-                "limitations":"Decision accuracy, not execution accuracy; original has an error-to-clear fallback. Run tests/run_eval.py on the real database for SQL result accuracy."}
+        from live_trial import run
+        return run(args.json or Path("live.json"),args.hybrid_only,args.three_way,args.local_only,args.model)
     else:
         for case in CASES:
             t=perf_counter(); a,calls=run_fixture(case); elapsed=(perf_counter()-t)*1000

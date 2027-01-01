@@ -1,0 +1,124 @@
+{
+  "C1": {
+    "gold": "SELECT customer_city, COUNT(DISTINCT order_id) AS order_count FROM digital_store_sales GROUP BY customer_city ORDER BY order_count DESC LIMIT 5",
+    "final": [
+      "SELECT customer_city, COUNT(DISTINCT order_id) AS order_count FROM digital_store_sales GROUP BY customer_city ORDER BY order_count DESC LIMIT 5",
+      "SELECT customer_city, COUNT(DISTINCT order_id) AS order_count FROM digital_store_sales GROUP BY customer_city ORDER BY order_count DESC, customer_city LIMIT 5"
+    ]
+  },
+  "C2": {
+    "gold": "SELECT DISTINCT payment_type FROM digital_store_sales",
+    "final": [
+      "SELECT DISTINCT payment_type FROM digital_store_sales LIMIT 1000"
+    ]
+  },
+  "C3": {
+    "gold": "SELECT COUNT(DISTINCT order_id) AS delivered_orders FROM digital_store_sales WHERE order_status = 'delivered'",
+    "final": [
+      "SELECT COUNT(DISTINCT order_id) AS total_delivered_orders FROM digital_store_sales WHERE order_status = 'delivered' LIMIT 1000",
+      "SELECT COUNT(DISTINCT order_id) AS delivered_orders FROM digital_store_sales WHERE order_status = 'delivered' LIMIT 1000"
+    ]
+  },
+  "C4": {
+    "gold": "SELECT year_of_purchase, COUNT(DISTINCT order_id) AS order_count FROM digital_store_sales GROUP BY year_of_purchase ORDER BY year_of_purchase",
+    "final": [
+      "SELECT year_of_purchase, COUNT(DISTINCT order_id) AS order_count FROM digital_store_sales GROUP BY year_of_purchase ORDER BY year_of_purchase LIMIT 1000",
+      "SELECT year_of_purchase, COUNT(DISTINCT order_id) AS orders FROM digital_store_sales GROUP BY year_of_purchase ORDER BY year_of_purchase LIMIT 1000"
+    ]
+  },
+  "C5": {
+    "gold": "SELECT customer_state, COUNT(DISTINCT order_id) AS order_count FROM digital_store_sales GROUP BY customer_state ORDER BY order_count DESC LIMIT 3",
+    "final": [
+      "SELECT customer_state, COUNT(DISTINCT order_id) AS order_count FROM digital_store_sales GROUP BY customer_state ORDER BY order_count DESC LIMIT 3",
+      "SELECT customer_state, COUNT(DISTINCT order_id) AS order_count FROM digital_store_sales GROUP BY customer_state ORDER BY order_count DESC, customer_state LIMIT 3"
+    ]
+  },
+  "C6": {
+    "gold": "SELECT AVG(freight_value) AS avg_freight FROM digital_store_sales WHERE order_status = 'delivered'",
+    "final": [
+      "SELECT AVG(freight_value) AS avg_freight_value FROM digital_store_sales WHERE order_status = 'delivered' LIMIT 1000",
+      "SELECT AVG(freight_value) AS avg_freight FROM digital_store_sales WHERE order_status = 'delivered' LIMIT 1000"
+    ]
+  },
+  "C7": {
+    "gold": "SELECT COUNT(DISTINCT order_id) AS total_orders FROM digital_store_sales",
+    "final": [
+      "SELECT COUNT(DISTINCT order_id) AS total_orders FROM digital_store_sales LIMIT 1000"
+    ]
+  },
+  "C8": {
+    "gold": "SELECT order_status, COUNT(DISTINCT order_id) AS order_count FROM digital_store_sales GROUP BY order_status ORDER BY order_count DESC",
+    "final": [
+      "SELECT order_status, COUNT(DISTINCT order_id) AS order_count FROM digital_store_sales GROUP BY order_status LIMIT 1000"
+    ]
+  },
+  "C9": {
+    "gold": "SELECT customer_state, SUM(price) AS total_price FROM digital_store_sales GROUP BY customer_state ORDER BY total_price DESC LIMIT 5",
+    "final": [
+      "SELECT customer_state, SUM(price) AS total_item_price, COUNT(DISTINCT order_id) AS order_count FROM digital_store_sales GROUP BY customer_state ORDER BY total_item_price DESC LIMIT 5",
+      "SELECT customer_state, SUM(price) AS total_item_price FROM digital_store_sales GROUP BY customer_state ORDER BY total_item_price DESC LIMIT 5"
+    ]
+  },
+  "C10": {
+    "gold": "SELECT payment_type, AVG(payment_installments) AS avg_installments FROM digital_store_sales GROUP BY payment_type",
+    "final": [
+      "SELECT payment_type, AVG(payment_installments) AS avg_payment_installments FROM digital_store_sales GROUP BY payment_type LIMIT 1000"
+    ]
+  },
+  "C11": {
+    "gold": "SELECT COUNT(DISTINCT order_id) AS count_2018 FROM digital_store_sales WHERE year_of_purchase = 2018",
+    "final": []
+  },
+  "C12": {
+    "gold": "SELECT product_category_name, COUNT(*) AS units_sold FROM digital_store_sales GROUP BY product_category_name ORDER BY units_sold DESC LIMIT 5",
+    "final": []
+  },
+  "N1": {
+    "gold": "SELECT COUNT(DISTINCT order_id) FROM digital_store_sales WHERE order_status='canceled'",
+    "final": [
+      "SELECT COUNT(DISTINCT order_id) AS distinct_canceled_orders FROM digital_store_sales WHERE order_status = 'canceled' LIMIT 1000",
+      "SELECT COUNT(DISTINCT order_id) AS canceled_orders FROM digital_store_sales WHERE order_status = 'canceled' LIMIT 1000"
+    ]
+  },
+  "N2": {
+    "gold": "SELECT MAX(price) FROM digital_store_sales",
+    "final": [
+      "SELECT MAX(price) AS max_price FROM digital_store_sales LIMIT 1000",
+      "SELECT MAX(price) FROM digital_store_sales LIMIT 1000"
+    ]
+  },
+  "N3": {
+    "gold": "SELECT SUM(price) FROM digital_store_sales WHERE year_of_purchase=2017",
+    "final": [
+      "SELECT SUM(price) AS total_sales, COUNT(DISTINCT order_id) AS total_orders FROM digital_store_sales WHERE year_of_purchase = 2017 LIMIT 1000",
+      "SELECT SUM(price) AS total_sales FROM digital_store_sales WHERE year_of_purchase = 2017 LIMIT 1000"
+    ]
+  },
+  "N8": {
+    "gold": "SELECT COUNT(DISTINCT order_id) FROM digital_store_sales WHERE order_status='delivered' AND order_purchase_timestamp >= '2018-01-01' AND order_purchase_timestamp < '2018-04-01'",
+    "final": [
+      "SELECT COUNT(DISTINCT order_id) AS distinct_delivered_orders FROM digital_store_sales WHERE order_status = 'delivered' AND order_purchase_timestamp >= '2018-01-01' AND order_purchase_timestamp < '2018-04-01' LIMIT 1000",
+      "SELECT COUNT(DISTINCT order_id) AS distinct_delivered_orders FROM digital_store_sales WHERE order_status = 'delivered' AND order_purchase_timestamp >= '2018-01-01' AND order_purchase_timestamp <= '2018-03-31' LIMIT 1000"
+    ]
+  },
+  "N9": {
+    "gold": "SELECT COUNT(DISTINCT order_id) FROM digital_store_sales WHERE year_of_purchase=2018 AND order_status='delivered'",
+    "final": [
+      "SELECT COUNT(DISTINCT order_id) AS distinct_delivered_orders FROM digital_store_sales WHERE year_of_purchase = 2018 AND order_status = 'delivered' LIMIT 1000",
+      "SELECT COUNT(DISTINCT order_id) AS distinct_delivered_orders_2018 FROM digital_store_sales WHERE order_status = 'delivered' AND year_of_purchase = 2018 LIMIT 1000"
+    ]
+  },
+  "N10": {
+    "gold": "SELECT year_of_purchase,SUM(price) FROM digital_store_sales GROUP BY year_of_purchase",
+    "final": [
+      "SELECT year_of_purchase AS purchase_year, SUM(price) AS item_revenue FROM digital_store_sales GROUP BY year_of_purchase ORDER BY year_of_purchase LIMIT 1000"
+    ]
+  },
+  "N11": {
+    "gold": "SELECT SUM(price+freight_value) FROM digital_store_sales",
+    "final": [
+      "SELECT customer_state, SUM(price + freight_value) AS revenue, COUNT(DISTINCT order_id) AS orders FROM digital_store_sales GROUP BY customer_state ORDER BY revenue DESC LIMIT 1000",
+      "SELECT SUM(price + freight_value) AS total_revenue FROM digital_store_sales LIMIT 1000"
+    ]
+  }
+}

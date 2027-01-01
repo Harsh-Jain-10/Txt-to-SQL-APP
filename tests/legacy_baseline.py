@@ -2,7 +2,19 @@
 import json, re
 from typing import Optional
 from app import SCHEMA, METRIC_RULES, call_groq, validate_query
-from hybrid_intent import IntentAnalysis, ClarificationOption
+from pydantic import BaseModel, Field
+from typing import List
+class ClarificationOption(BaseModel):
+    label: str
+    description: str
+    sql: str
+
+class IntentAnalysis(BaseModel):
+    is_ambiguous: bool
+    is_unanswerable: bool = False
+    unanswerable_message: Optional[str] = None
+    question: Optional[str] = None
+    options: List[ClarificationOption] = Field(default_factory=list)
 
 def analyze_intent(q: str, is_retry: bool = False, context: Optional[str] = None) -> IntentAnalysis:
     question_context = f"Previous analysis: {context}\nFollow-up question: {q}" if context else q
@@ -47,3 +59,30 @@ def analyze_intent(q: str, is_retry: bool = False, context: Optional[str] = None
     except Exception:
         return IntentAnalysis(is_ambiguous=False)
 
+def generate_sql(q: str, context: Optional[str] = None) -> str:
+    question_context = f"Previous analysis: {context}\nFollow-up question: {q}" if context else q
+    base_prompt = (
+        "Generate exactly one PostgreSQL SELECT statement for the approved table digital_store_sales. "
+        "Use only columns in the schema. Do not include commentary, Markdown, examples, or a semicolon. "
+        "Count orders with COUNT(DISTINCT order_id). Return a JSON object with one string property named sql.\n"
+        f"{SCHEMA}\n{METRIC_RULES}\nQuestion: {question_context}"
+    )
+    validation_error = "No SQL was returned."
+    for attempt in range(2):
+        prompt = base_prompt if attempt == 0 else (
+            f"{base_prompt}\nThe previous response was invalid: {validation_error} "
+            "Return only a corrected JSON object containing one approved SELECT query."
+        )
+        response = call_groq([
+            {"role": "system", "content": "You generate safe, schema-grounded PostgreSQL. Follow the requested JSON format exactly."},
+            {"role": "user", "content": prompt}
+        ], json_mode=True)
+        try:
+            sql = json.loads(response.choices[0].message.content).get("sql", "").strip()
+        except (json.JSONDecodeError, AttributeError, TypeError):
+            sql = ""
+        if sql:
+            is_valid, validation_error, safe_sql = validate_query(sql)
+            if is_valid:
+                return safe_sql
+    raise RuntimeError(f"Could not generate a safe query: {validation_error}")
