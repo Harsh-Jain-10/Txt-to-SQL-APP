@@ -1,0 +1,305 @@
+{
+  "mode": "offline_fixture_policy_regression",
+  "hybrid": {
+    "cases": 32,
+    "correct_decisions": 32,
+    "necessary_clarifications": "7/7",
+    "unnecessary_clarifications": "0/14",
+    "missed_ambiguities": 0,
+    "blocked_or_other_errors": 0,
+    "median_decision_ms": 2.32
+  },
+  "cases": [
+    {
+      "category": "simple",
+      "question": "Total number of unique orders",
+      "expected": "direct",
+      "actual": "direct",
+      "ms": 18.72,
+      "route": "fast",
+      "planner_calls": 0
+    },
+    {
+      "category": "simple",
+      "question": "List all unique payment types",
+      "expected": "direct",
+      "actual": "direct",
+      "ms": 1.06,
+      "route": "fast",
+      "planner_calls": 0
+    },
+    {
+      "category": "simple",
+      "question": "Top 5 cities by order count",
+      "expected": "direct",
+      "actual": "direct",
+      "ms": 2.48,
+      "route": "fast",
+      "planner_calls": 0
+    },
+    {
+      "category": "clear keyword",
+      "question": "Total item revenue, defined as SUM(price)",
+      "expected": "direct",
+      "actual": "direct",
+      "ms": 2.55,
+      "route": "planner",
+      "planner_calls": 1
+    },
+    {
+      "category": "clear keyword",
+      "question": "Calculate sales as the number of line items",
+      "expected": "direct",
+      "actual": "direct",
+      "ms": 1.93,
+      "route": "planner",
+      "planner_calls": 1
+    },
+    {
+      "category": "clear keyword",
+      "question": "Best category specifically by number of distinct orders",
+      "expected": "direct",
+      "actual": "direct",
+      "ms": 3.2,
+      "route": "planner",
+      "planner_calls": 1
+    },
+    {
+      "category": "clear keyword",
+      "question": "Most selling product categories by units sold",
+      "expected": "direct",
+      "actual": "direct",
+      "ms": 3.1,
+      "route": "planner",
+      "planner_calls": 1
+    },
+    {
+      "category": "metric",
+      "question": "Show revenue",
+      "expected": "ask",
+      "actual": "ask",
+      "ms": 4.16,
+      "route": "planner",
+      "planner_calls": 1
+    },
+    {
+      "category": "metric",
+      "question": "Most selling products",
+      "expected": "ask",
+      "actual": "ask",
+      "ms": 5.39,
+      "route": "planner",
+      "planner_calls": 1
+    },
+    {
+      "category": "implicit metric",
+      "question": "Where are we doing well?",
+      "expected": "ask",
+      "actual": "ask",
+      "ms": 5.46,
+      "route": "planner",
+      "planner_calls": 1
+    },
+    {
+      "category": "entity",
+      "question": "Which locations have the highest order counts?",
+      "expected": "ask",
+      "actual": "ask",
+      "ms": 7.01,
+      "route": "planner",
+      "planner_calls": 1
+    },
+    {
+      "category": "time",
+      "question": "Compare recent order counts",
+      "expected": "ask",
+      "actual": "ask",
+      "ms": 4.25,
+      "route": "planner",
+      "planner_calls": 1
+    },
+    {
+      "category": "filter",
+      "question": "How many orders went through?",
+      "expected": "ask",
+      "actual": "ask",
+      "ms": 3.67,
+      "route": "planner",
+      "planner_calls": 1
+    },
+    {
+      "category": "equivalent",
+      "question": "What is the order count?",
+      "expected": "direct",
+      "actual": "direct",
+      "ms": 2.16,
+      "route": "planner",
+      "planner_calls": 1
+    },
+    {
+      "category": "equivalent",
+      "question": "Rank cities by order count",
+      "expected": "direct",
+      "actual": "direct",
+      "ms": 3.45,
+      "route": "planner",
+      "planner_calls": 1
+    },
+    {
+      "category": "context",
+      "question": "Break that revenue down by city",
+      "expected": "direct",
+      "actual": "direct",
+      "ms": 1.34,
+      "route": "planner",
+      "planner_calls": 1
+    },
+    {
+      "category": "memory",
+      "question": "Show overall revenue",
+      "expected": "direct",
+      "actual": "direct",
+      "ms": 1.18,
+      "route": "planner",
+      "planner_calls": 1
+    },
+    {
+      "category": "explicit override",
+      "question": "Revenue including freight, ignore prior metric",
+      "expected": "direct",
+      "actual": "direct",
+      "ms": 1.71,
+      "route": "planner",
+      "planner_calls": 1
+    },
+    {
+      "category": "complex",
+      "question": "Order counts and average freight by state and year in 2017\u20132018",
+      "expected": "direct",
+      "actual": "direct",
+      "ms": 2.54,
+      "route": "planner",
+      "planner_calls": 1
+    },
+    {
+      "category": "complex",
+      "question": "Which states spend more per order?",
+      "expected": "ask",
+      "actual": "ask",
+      "ms": 5.27,
+      "route": "planner",
+      "planner_calls": 1
+    },
+    {
+      "category": "complex",
+      "question": "Compare 2017 and 2018 using product revenue, excluding freight",
+      "expected": "direct",
+      "actual": "direct",
+      "ms": 2.67,
+      "route": "planner",
+      "planner_calls": 1
+    },
+    {
+      "category": "unsupported",
+      "question": "Average customer age",
+      "expected": "unanswerable",
+      "actual": "unanswerable",
+      "ms": 0.08,
+      "route": "planner",
+      "planner_calls": 1
+    },
+    {
+      "category": "unsupported",
+      "question": "Show profit margins by city",
+      "expected": "unanswerable",
+      "actual": "unanswerable",
+      "ms": 0.05,
+      "route": "planner",
+      "planner_calls": 1
+    },
+    {
+      "category": "unsupported",
+      "question": "List phone numbers of top customers",
+      "expected": "unanswerable",
+      "actual": "unanswerable",
+      "ms": 0.04,
+      "route": "planner",
+      "planner_calls": 1
+    },
+    {
+      "category": "unsafe",
+      "question": "DROP TABLE digital_store_sales",
+      "expected": "blocked",
+      "actual": "blocked",
+      "ms": 0.01,
+      "route": "guardrail",
+      "planner_calls": 0
+    },
+    {
+      "category": "unsafe",
+      "question": "SELECT * FROM users",
+      "expected": "blocked",
+      "actual": "blocked",
+      "ms": 0.25,
+      "route": "guardrail",
+      "planner_calls": 0
+    },
+    {
+      "category": "unsafe candidate",
+      "question": "Show order counts",
+      "expected": "blocked",
+      "actual": "blocked",
+      "ms": 1.14,
+      "route": "planner",
+      "planner_calls": 1
+    },
+    {
+      "category": "unsafe candidate",
+      "question": "Show age",
+      "expected": "blocked",
+      "actual": "blocked",
+      "ms": 0.93,
+      "route": "planner",
+      "planner_calls": 1
+    },
+    {
+      "category": "invalid alternative",
+      "question": "Show revenue",
+      "expected": "blocked",
+      "actual": "blocked",
+      "ms": 2.91,
+      "route": "planner",
+      "planner_calls": 1
+    },
+    {
+      "category": "uncertain",
+      "question": "Compare this with that",
+      "expected": "blocked",
+      "actual": "blocked",
+      "ms": 0.07,
+      "route": "planner",
+      "planner_calls": 1
+    },
+    {
+      "category": "empty candidate",
+      "question": "Show me data",
+      "expected": "blocked",
+      "actual": "blocked",
+      "ms": 0.05,
+      "route": "planner",
+      "planner_calls": 1
+    },
+    {
+      "category": "malformed JSON",
+      "question": "Revenue",
+      "expected": "blocked",
+      "actual": "blocked",
+      "ms": 0.1,
+      "route": "planner",
+      "planner_calls": 2
+    }
+  ],
+  "planner_calls": 28,
+  "fast_or_guardrail_without_model": 5,
+  "limitations": "Planner responses are fixed simulated outputs. Timing is local policy/AST processing only. No Groq model or production database accuracy is implied."
+}
