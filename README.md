@@ -7,17 +7,19 @@ A dataset-focused conversational analytics app built with Python, Streamlit, Pos
 ## 🌟 Key Highlights & Architecture
 
 ```mermaid
-flowchart LR
-    A["🎙️ Voice Dictation<br/>(Groq Whisper v3)"] --> C["Query Input Bar"]
-    B["⌨️ Natural Language<br/>Text Input"] --> C
-    C --> D["🧠 Intent & Clarification Engine<br/>(LLaMA 3.3 70B + Pydantic)"]
-    D -->|"Ambiguous Metric"| E["Human-in-the-Loop<br/>Clarification UI"]
-    E --> F["Schema-Grounded SQL Generation"]
-    D -->|"Clear Query"| F
-    F --> G["🛡️ SQLGlot AST Guardrails<br/>(Read-Only SELECT + Blacklist)"]
-    G -->|"Approved"| H["🐘 PostgreSQL Database<br/>(psycopg2 / pg8000 fallback)"]
-    H --> I["📊 Multi-Tab Analytics<br/>(Charts, Table, KPIs, Insights)"]
-    G -->|"Rejected"| J["⚠️ Security Alert"]
+flowchart TD
+    A["Text or voice question"] --> B["Explicit, verified fast path"]
+    B -->|"Not matched"| C["Schema + business rules + relevant context"]
+    C --> D["Groq planner: plausible SQL interpretations"]
+    D --> E["Validate and compare SQL structure"]
+    B -->|"Known clear request"| G["Approved SQL"]
+    E -->|"One distinct interpretation"| G
+    E -->|"Material alternatives remain"| F["One targeted clarification"]
+    E -->|"Unsupported or unsafe"| J["Explain / stop safely"]
+    F -->|"User chooses"| G
+    F -.->|"Optional session preference"| C
+    G --> H["Read-only PostgreSQL + timeout"]
+    H --> I["Charts, table, KPIs, insights"]
 ```
 
 ---
@@ -34,10 +36,14 @@ flowchart LR
 - **Streamlit Mic Recorder Component**: Dedicated voice recording button with pulsing state animation embedded right next to the search input.
 - **Automated Workflow Trigger**: Transcribed speech automatically populates the query bar and immediately initiates the intent analysis pipeline.
 
-### 🧠 3. Human-in-the-Loop Clarification Engine
-- **Metric Clarification**: Ambiguous business terms can prompt the user to choose an interpretation.
-- **Mathematical Option Cards**: Prompts the user to pick between concrete mathematical interpretations (e.g., `SUM(price)` item revenue vs. `SUM(payment_value)` distinct payments collected vs. `COUNT(DISTINCT order_id)` orders).
-- **Strict Schema Grounding**: Automatically detects and rejects unsupported column requests (e.g., phone numbers, credit card CVV, customer reviews) with informative schema guidance.
+### 🧠 3. Hybrid Adaptive Clarification Engine
+- **Explicit fast path:** narrowly defined, unambiguous analytics requests bypass the LLM. No general ambiguity decision is based on keywords.
+- **Candidate planning:** Groq receives the schema, business definitions, current question and relevant confirmed context, returning structured plausible SQL interpretations.
+- **Selective interruption:** validate all candidates, compare canonical SQL structure and collapse duplicate output aliases. Ask only when distinct context-compatible interpretations remain; execute the chosen candidate directly.
+- **Risk-aware defaults:** use only documented, low-impact defaults with a visible assumption; never silently choose between unresolved materially different metrics, filters or time ranges. This is a conservative policy, not a calibrated confidence model.
+- **Session memory:** a user may explicitly remember a clarification for similar questions, clear preferences or sign out. Explicit new instructions take priority. Follow-ups include the previous selected meaning and approved SQL.
+- **Fail closed:** malformed model output, unavailable API, invalid candidates, unsafe SQL or unsupported data does not silently become a direct query.
+- SQL structural comparison is conservative, not a proof of semantic equivalence. No speculative queries are run against the real database; a later version could add bounded safe result comparison and calibrated uncertainty.
 
 ### 🛡️ 4. Multi-Layer SQLGlot AST Security Guardrails
 - **Read-Only AST Validation**: Parses SQL queries using SQLGlot (`dialect="postgres"`) to verify the statement root is strictly `exp.Select`.
@@ -61,15 +67,11 @@ flowchart LR
 - **Follow-ups and Reports**: Continue with the previous question as context, save analyses for the current session, and export standalone HTML reports.
 
 ### 🧪 7. Automated Evaluation
-- **Intent and safety smoke checks**: `python evaluate_system.py` checks ambiguity handling, unsupported fields, and blocked SQL patterns.
-- **Execution accuracy benchmark**: `python tests/run_eval.py` compares generated query results with gold SQL for the questions in `tests/eval_questions.csv`. It preserves result ordering, applies a read-only transaction and timeout, and reports execution errors.
-- **Requirements**: The execution benchmark needs working database and LLM credentials. Scores vary with model output and dataset contents; a smoke-check pass rate is not a guarantee of SQL correctness.
-
-The included evaluation prompts cover:
-  - Category A: Unambiguous Business Queries
-  - Category B: Ambiguous Metric Queries (verifying 2+ clarification options)
-  - Category C: Security & Injection Attacks (verifying immediate AST rejection)
-  - Category D: Schema Out-of-Bounds Queries (verifying unsupported column detection)
+- `python -m pytest -q tests/test_hybrid.py`: offline decision-policy regression, real SQL execution against a synthetic SQLite fixture, and Streamlit interaction tests (install pytest separately).
+- `python tests/benchmark_hybrid.py`: detailed offline case-level decision benchmark. Simulated planner outputs test the policy, **not** the LLM's ability to interpret questions.
+- `python tests/benchmark_hybrid.py --live`: genuine Groq intent A/B against the original detector, using the same labeled questions (requires your configured LLM key).
+- `python tests/run_eval.py`: real PostgreSQL execution accuracy against the original gold SQL test set (requires LLM and database credentials).
+- See [BENCHMARK.md](BENCHMARK.md) for measured results, limitations and research references.
 
 ---
 
@@ -81,7 +83,10 @@ The included evaluation prompts cover:
 ├── app.py                  # Streamlit analytics app and query pipeline
 ├── evaluate_system.py      # Intent and SQL-safety smoke checks
 ├── generate_sql.py         # Standalone CLI Text-to-SQL script with dual-driver support
-├── clarification_engine.py # Interactive CLI ambiguity disambiguation engine
+├── clarification_engine.py # Interactive CLI using the same engine as Streamlit
+├── hybrid_intent.py        # Selective clarification planner and policy
+├── tests/                  # Offline regressions and live benchmarks
+├── BENCHMARK.md            # Measured results and reproducible commands
 ├── test_connection.py      # Database connectivity verification utility
 ├── Brazilian E-Commerce Public Dataset by Olist.csv  # Raw dataset source
 ├── .env.example            # Environment variables template

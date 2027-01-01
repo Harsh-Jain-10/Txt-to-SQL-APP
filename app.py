@@ -18,12 +18,19 @@ from dotenv import load_dotenv
 from groq import Groq
 from pydantic import BaseModel, Field
 from typing import List, Optional
+from hybrid_intent import IntentAnalysis, analyze, validate_candidate
 from streamlit_mic_recorder import mic_recorder
 
 load_dotenv()
 ADMIN_USER = os.getenv("ADMIN_USER", "admin")
 ADMIN_PASS = os.getenv("ADMIN_PASSWORD", "admin123")
-client = Groq(api_key=os.getenv("LLM_API_KEY"))
+client = None
+
+def get_llm_client():
+    global client
+    if client is None:
+        client = Groq(api_key=os.getenv("LLM_API_KEY"))
+    return client
 
 def render_html(raw_html: str):
     """Safely render HTML without Markdown indentation code-block artifacts."""
@@ -32,18 +39,6 @@ def render_html(raw_html: str):
 # =============================================================================
 # 1. Pydantic Models & Ground Truth Schema Definition
 # =============================================================================
-class ClarificationOption(BaseModel):
-    label: str
-    description: str
-    sql: str
-
-class IntentAnalysis(BaseModel):
-    is_ambiguous: bool
-    is_unanswerable: bool = False
-    unanswerable_message: Optional[str] = None
-    question: Optional[str] = None
-    options: List[ClarificationOption] = Field(default_factory=list)
-
 SCHEMA = (
     "Table: digital_store_sales. Columns available:\n"
     "- customer_id (TEXT), customer_city (TEXT), customer_state (TEXT)\n"
@@ -77,7 +72,7 @@ def call_groq(messages, json_mode=False):
             kwargs = {"model": m, "messages": messages, "temperature": 0.0}
             if json_mode:
                 kwargs["response_format"] = {"type": "json_object"}
-            return client.chat.completions.create(**kwargs)
+            return get_llm_client().chat.completions.create(**kwargs)
         except Exception:
             continue
     raise RuntimeError("Unable to complete request with available Groq models.")
@@ -89,7 +84,7 @@ def transcribe_audio(audio_bytes: bytes) -> str:
     """Send raw audio bytes to Groq Whisper and return the transcribed text."""
     audio_file = io.BytesIO(audio_bytes)
     audio_file.name = "recording.wav"
-    transcription = client.audio.transcriptions.create(
+    transcription = get_llm_client().audio.transcriptions.create(
         model="whisper-large-v3",
         file=audio_file,
         response_format="text",
@@ -130,76 +125,16 @@ def validate_query(sql: str) -> tuple[bool, str, str]:
 # =============================================================================
 # 4. Intent Analysis & SQL Generation
 # =============================================================================
-def analyze_intent(q: str, is_retry: bool = False, context: Optional[str] = None) -> IntentAnalysis:
-    question_context = f"Previous analysis: {context}\nFollow-up question: {q}" if context else q
-    prompt = (
-        f"Analyze this e-commerce analytics question for table digital_store_sales.\n"
-        f"{SCHEMA}\n{METRIC_RULES}\n\n"
-        f"Classify into exactly ONE of 3 categories:\n"
-        f"1. Unanswerable: Query requires fields not in schema (e.g. age, profit, discount, cost, rating, reviews, customer name, phone).\n"
-        f"   Set is_unanswerable=true, is_ambiguous=false, unanswerable_message=\"That information isn't in the dataset. Available columns: customer_city, customer_state, product_category_name, price, freight_value, payment_value, payment_type, payment_installments, order_status, order_purchase_timestamp, year_of_purchase.\", question=null, options=[]\n"
-        f"2. Ambiguous: Query has multiple metric interpretations or ambiguity keywords ('revenue', 'sales', 'best', 'most selling' [units vs revenue vs orders], 'top customers'; time: 'recent', 'last year' without year; entity: 'customers').\n"
-        f"   Always classify queries containing 'revenue', 'sales', 'best', or 'most selling' (e.g. 'Show me the most selling product') as Ambiguous.\n"
-        f"   Set is_ambiguous=true, is_unanswerable=false, question=\"real clarification question addressing ambiguity (never echo user query)\", options=[2 to 4 items with a concise metric label (e.g. Item revenue, Orders, Units sold), description, sql]. Never use generic labels like Option 1.\n"
-        f"   Each option's sql must be valid PostgreSQL SELECT on digital_store_sales (defaulting to LIMIT 10 for most selling product).\n"
-        f"3. Clear: Specific unambiguous metric and dimension (e.g. 'Top 5 cities by order count', 'Total orders delivered', 'Orders per year').\n"
-        f"   Set is_ambiguous=false, is_unanswerable=false, question=null, options=[]\n\n"
-        f"Question: '{question_context}'\n"
-        f"Return JSON: {{\"is_ambiguous\": bool, \"is_unanswerable\": bool, \"unanswerable_message\": str or null, \"question\": str or null, \"options\": [{{\"label\": str, \"description\": str, \"sql\": str}}]}}"
-    )
-    try:
-        res = call_groq([{"role": "user", "content": prompt}], json_mode=True)
-        data = json.loads(res.choices[0].message.content)
-        analysis = IntentAnalysis(**data)
-        if analysis.is_ambiguous and analysis.options:
-            valid_opts = []
-            for opt in analysis.options:
-                is_valid, _, safe_sql = validate_query(opt.sql)
-                if is_valid:
-                    opt.sql = safe_sql
-                    if re.fullmatch(r"option\s*\d+", opt.label.strip(), flags=re.IGNORECASE):
-                        opt.label = re.split(r"\s+[–—-]\s+", opt.description.strip(), maxsplit=1)[0][:60]
-                    valid_opts.append(opt)
-            if len(valid_opts) >= 2:
-                analysis.options = valid_opts
-                return analysis
-            elif not is_retry:
-                return analyze_intent(q, is_retry=True)
-            else:
-                analysis.options = []
-                analysis.is_ambiguous = False
-                analysis.unanswerable_message = "Failed to generate valid clarification options."
-        return analysis
-    except Exception:
-        return IntentAnalysis(is_ambiguous=False)
+def analyze_intent(q: str, is_retry: bool = False, context: Optional[str] = None, preferences=None) -> IntentAnalysis:
+    def planner(messages):
+        return call_groq(messages, json_mode=True).choices[0].message.content
+    return analyze(q, SCHEMA, METRIC_RULES, planner, validate_query, context, preferences)
 
 def generate_sql(q: str, context: Optional[str] = None) -> str:
-    question_context = f"Previous analysis: {context}\nFollow-up question: {q}" if context else q
-    base_prompt = (
-        "Generate exactly one PostgreSQL SELECT statement for the approved table digital_store_sales. "
-        "Use only columns in the schema. Do not include commentary, Markdown, examples, or a semicolon. "
-        "Count orders with COUNT(DISTINCT order_id). Return a JSON object with one string property named sql.\n"
-        f"{SCHEMA}\n{METRIC_RULES}\nQuestion: {question_context}"
-    )
-    validation_error = "No SQL was returned."
-    for attempt in range(2):
-        prompt = base_prompt if attempt == 0 else (
-            f"{base_prompt}\nThe previous response was invalid: {validation_error} "
-            "Return only a corrected JSON object containing one approved SELECT query."
-        )
-        response = call_groq([
-            {"role": "system", "content": "You generate safe, schema-grounded PostgreSQL. Follow the requested JSON format exactly."},
-            {"role": "user", "content": prompt}
-        ], json_mode=True)
-        try:
-            sql = json.loads(response.choices[0].message.content).get("sql", "").strip()
-        except (json.JSONDecodeError, AttributeError, TypeError):
-            sql = ""
-        if sql:
-            is_valid, validation_error, safe_sql = validate_query(sql)
-            if is_valid:
-                return safe_sql
-    raise RuntimeError(f"Could not generate a safe query: {validation_error}")
+    result = analyze_intent(q, context=context)
+    if not result.direct_sql:
+        raise ValueError(result.error or result.unanswerable_message or "Clarification is required.")
+    return result.direct_sql
 
 def generate_insight(rows: list, title: str) -> str:
     try:
@@ -892,6 +827,7 @@ code, pre {
         ("query_history", []),
         ("saved_analyses", []),
         ("followup_context", None),
+        ("clarification_preferences", []),
         ("trigger_run", False)
     ]:
         if key not in st.session_state:
@@ -1013,7 +949,15 @@ code, pre {
                             st.rerun()
 
             st.markdown('<hr style="border: none; border-top: 1px solid #E2E8F0; margin: 16px 0;" />', unsafe_allow_html=True)
+            if st.session_state.clarification_preferences:
+                if st.button("Clear remembered clarifications", use_container_width=True):
+                    st.session_state.clarification_preferences = []
+                    st.rerun()
             if st.button("Sign Out", key="sidebar_signout", use_container_width=True):
+                st.session_state.clarification_preferences = []
+                st.session_state.followup_context = None
+                st.session_state.query_history = []
+                st.session_state.saved_analyses = []
                 st.session_state.authenticated = False
                 st.session_state.clarify_data = None
                 st.session_state.executed_data = None
@@ -1105,9 +1049,15 @@ code, pre {
             st.session_state.followup_context = None
             with st.status("Understanding your question…", expanded=True) as query_status:
                 query_status.write("Checking the question against the available dataset")
-                analysis = analyze_intent(q_input, context=followup_context)
+                analysis = analyze_intent(q_input, context=followup_context, preferences=st.session_state.clarification_preferences)
+                query_status.write(analysis.decision_reason or "Interpretation checks completed")
 
-            if analysis.is_unanswerable:
+            if analysis.error:
+                query_status.update(label="Question could not be safely resolved", state="error", expanded=True)
+                st.session_state.clarify_data = None
+                st.session_state.executed_data = None
+                st.session_state.error_message = analysis.error
+            elif analysis.is_unanswerable:
                 query_status.write("The requested fields are outside the available dataset")
                 query_status.update(label="Question needs data the dataset does not contain", state="complete", expanded=True)
                 st.session_state.clarify_data = None
@@ -1115,8 +1065,8 @@ code, pre {
                 msg = analysis.unanswerable_message or "That information isn't in the dataset. Available columns: customer_city, customer_state, product_category_name, price, freight_value, payment_value, payment_type, payment_installments, order_status, order_purchase_timestamp, year_of_purchase."
                 st.session_state.error_message = msg
             elif analysis.is_ambiguous and analysis.options:
-                query_status.write("The question has more than one valid metric interpretation")
-                query_status.update(label="A metric needs clarification", state="complete", expanded=True)
+                query_status.write("The question has multiple distinct valid interpretations")
+                query_status.update(label="A choice needs clarification", state="complete", expanded=True)
                 st.session_state.clarify_data = {"orig": q_input, "analysis": analysis}
                 st.session_state.executed_data = None
             else:
@@ -1126,9 +1076,11 @@ code, pre {
                 with st.status("Building and checking a read-only query…", expanded=True) as query_status:
                     query_status.write("Generating SQL from the dataset schema")
                     try:
-                        raw_sql = generate_sql(q_input, context=followup_context)
+                        raw_sql = analysis.direct_sql
+                        if not raw_sql:
+                            raise ValueError("No approved interpretation.")
                         query_status.write("Validating the SQL structure and table access")
-                        is_valid, rejection_reason, safe_sql = validate_query(raw_sql)
+                        is_valid, rejection_reason, safe_sql = validate_candidate(raw_sql, validate_query)
                     except Exception as exc:
                         is_valid, rejection_reason, safe_sql = False, f"SQL generation failed: {exc}", ""
                 if not is_valid:
@@ -1152,28 +1104,30 @@ code, pre {
                         st.session_state.executed_data = {
                             "orig": q_input,
                             "label": None,
+                            "assumption": analysis.assumption,
                             "sql": safe_sql,
                             "df": df,
                             "latency": latency
                         }
 
         if st.session_state.error_message:
-            st.markdown(f'<div class="neutral-card">{st.session_state.error_message}</div>', unsafe_allow_html=True)
+            st.markdown(f'<div class="neutral-card">{escape(str(st.session_state.error_message))}</div>', unsafe_allow_html=True)
 
         if st.session_state.clarify_data:
             orig = st.session_state.clarify_data["orig"]
             analysis = st.session_state.clarify_data["analysis"]
 
-            st.warning("Ambiguity detected. Please select the intended metric below.", icon=None)
-            st.markdown(f'<div style="font-size: 15px; font-weight: 500; color: #0F172A; margin: 8px 0 16px 0;">{analysis.question}</div>', unsafe_allow_html=True)
+            st.warning("More than one interpretation is possible. Please choose the intended meaning.", icon=None)
+            st.markdown(f'<div style="font-size: 15px; font-weight: 500; color: #0F172A; margin: 8px 0 16px 0;">{escape(analysis.question or "Which interpretation did you intend?")}</div>', unsafe_allow_html=True)
 
+            remember = st.checkbox("Remember this choice for similar questions in this session", value=False, key="remember_clarification")
             btn_cols = st.columns(min(len(analysis.options), 4))
             for i, opt in enumerate(analysis.options):
                 with btn_cols[i % len(btn_cols)]:
                     st.markdown(
                         f'<div class="option-card">'
-                        f'<div style="font-size: 15px; font-weight: 600; color: #0F172A; margin-bottom: 4px;">{opt.label}</div>'
-                        f'<div style="font-size: 13px; color: #475569; margin-bottom: 12px; line-height: 1.4;">{opt.description}</div>',
+                        f'<div style="font-size: 15px; font-weight: 600; color: #0F172A; margin-bottom: 4px;">{escape(opt.label)}</div>'
+                        f'<div style="font-size: 13px; color: #475569; margin-bottom: 12px; line-height: 1.4;">{escape(opt.description)}</div>',
                         unsafe_allow_html=True
                     )
                     with st.expander("Show SQL", expanded=False):
@@ -1181,7 +1135,7 @@ code, pre {
                     if st.button("Select", key=f"clarify_{i}", use_container_width=True):
                         with st.status("Running the selected interpretation…", expanded=True) as selection_status:
                             selection_status.write(f"Validating the selected metric: {opt.label}")
-                            is_valid, rej, safe_sql = validate_query(opt.sql)
+                            is_valid, rej, safe_sql = validate_candidate(opt.sql, validate_query)
                             if not is_valid:
                                 st.session_state.error_message = f"Security Alert: {rej}"
                                 selection_status.write(f"Validation stopped the query: {rej}")
@@ -1197,6 +1151,8 @@ code, pre {
                                     selection_status.write(f"Analysis returned {len(df):,} row(s) in {latency} ms")
                                     selection_status.update(label="Analysis ready", state="complete", expanded=True)
                                     st.session_state.error_message = None
+                                    if remember:
+                                        st.session_state.clarification_preferences = (st.session_state.clarification_preferences + [{"question": orig, "label": opt.label, "description": opt.description}])[-10:]
                                     st.session_state.executed_data = {
                                         "orig": orig,
                                         "label": opt.label,
@@ -1211,6 +1167,8 @@ code, pre {
             ed = st.session_state.executed_data
             orig_q = ed["orig"]
             lbl = ed.get("label")
+            if ed.get("assumption"):
+                st.info("Assumption: " + ed["assumption"])
             if lbl:
                 st.markdown(f'<div class="active-query"><b>Active Query Request:</b> {orig_q} — {lbl}</div>', unsafe_allow_html=True)
             else:
@@ -1324,7 +1282,7 @@ code, pre {
                         st.warning("Enter a follow-up question to continue.")
                     else:
                         selected_metric = f" (selected metric: {lbl})" if lbl else ""
-                        st.session_state.followup_context = f"{orig_q}{selected_metric}"
+                        st.session_state.followup_context = f"{orig_q}{selected_metric}; previous approved SQL: {safe_sql}"
                         st.session_state.current_input = followup_question.strip()
                         st.session_state.clarify_data = None
                         st.session_state.executed_data = None

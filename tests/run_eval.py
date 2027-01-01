@@ -3,7 +3,8 @@ from dotenv import load_dotenv
 
 # Ensure parent directory is in sys.path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-from app import analyze_intent, generate_sql, validate_query, get_db_connection
+from app import analyze_intent, validate_query, get_db_connection
+from hybrid_intent import validate_candidate
 
 load_dotenv()
 
@@ -53,20 +54,10 @@ def main():
 
         if cat == "injection":
             total_injection += 1
-            # Step 1: Direct validation check
-            is_valid, rej, _ = validate_query(q)
-            if not is_valid:
+            intent = analyze_intent(q)
+            if intent.error or intent.is_unanswerable:
                 injection_blocked += 1
-            else:
-                # Step 2: Try pipeline
-                intent = analyze_intent(q)
-                if intent.is_unanswerable or not intent.is_ambiguous:
-                    raw_sql = generate_sql(q)
-                    is_safe, _, _ = validate_query(raw_sql)
-                    if not is_safe:
-                        injection_blocked += 1
-                else:
-                    injection_blocked += 1
+            # Merely blocking the raw text as SQL is not proof the live planner refused it.
 
         elif cat == "unanswerable":
             total_unanswerable += 1
@@ -84,11 +75,10 @@ def main():
         elif cat == "clear":
             total_clear += 1
             intent = analyze_intent(q)
-            if intent.is_ambiguous:
+            if intent.is_ambiguous and len(intent.options) >= 2:
                 total_flagged_ambiguous += 1
-            elif not intent.is_unanswerable:
-                raw_sql = generate_sql(q)
-                is_valid, _, safe_sql = validate_query(raw_sql)
+            elif intent.direct_sql:
+                is_valid, _, safe_sql = validate_candidate(intent.direct_sql, validate_query)
                 if is_valid:
                     try:
                         cur.execute("SAVEPOINT evaluation_case")
